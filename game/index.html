@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WARUNG SENJA - a point and click game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #14100b; }
+  body { font-family: Georgia, 'Times New Roman', serif; color: #e8ddc4; }
+  #wrap { width: 960px; max-width: 100vw; margin: 0 auto; padding: 8px 10px 12px; }
+  header { display: flex; justify-content: space-between; align-items: baseline;
+    border-bottom: 2px solid #6b4423; padding: 4px 2px 6px; }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: 2px; color: #d9a521; }
+  header .sub { font-size: 13px; color: #b9a888; font-style: italic; }
+  #hud { display: flex; gap: 14px; font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 13px; color: #e8ddc4; }
+  #hud b { color: #d9a521; }
+  #stage { position: relative; margin-top: 8px; }
+  canvas#scene { display: block; width: 960px; max-width: 100%; height: auto; aspect-ratio: 960 / 540;
+    background: #241610; border: 2px solid #6b4423; cursor: default; }
+  #hint { min-height: 18px; font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 12px; color: #b9a888; padding: 3px 2px 0; }
+  #dialogue { margin-top: 4px; min-height: 52px; border: 2px solid #6b4423; border-left: 4px solid #d9a521;
+    background: #1d1210; padding: 8px 12px; box-shadow: 4px 4px 0 #000; }
+  #dialogue .who { color: #d9a521; font-weight: bold; letter-spacing: 1px; font-size: 13px; }
+  #dialogue .line { font-size: 17px; line-height: 1.35; margin-top: 2px; }
+  #inventory { margin-top: 8px; border: 2px solid #6b4423; background: #1d1210;
+    padding: 6px 8px; box-shadow: 4px 4px 0 #000; }
+  #inventory .label { font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 11px; letter-spacing: 2px; color: #b9a888; margin-bottom: 5px; }
+  #slots { display: flex; flex-wrap: wrap; gap: 8px; min-height: 56px; }
+  .slot { width: 108px; border: 2px solid #4a2c15; background: #241610; padding: 3px;
+    text-align: center; cursor: pointer; }
+  .slot canvas { display: block; margin: 0 auto; }
+  .slot .nm { font-size: 12px; color: #e8ddc4; margin-top: 1px; }
+  .slot.sel { border-color: #d9a521; background: #3a2a10; }
+  .slot.empty { border-style: dashed; color: #6b5a44; font-size: 12px;
+    display: flex; align-items: center; justify-content: center; cursor: default; }
+  .overlay { position: absolute; inset: 0; background: rgba(20,16,11,0.62);
+    display: flex; align-items: center; justify-content: center; z-index: 5; }
+  .panel { width: 620px; max-width: 92%; background: #1d1210; border: 2px solid #d9a521;
+    box-shadow: 6px 6px 0 #000; padding: 22px 26px; text-align: left; }
+  .panel h2 { margin: 0 0 4px; color: #d9a521; letter-spacing: 2px; font-size: 26px; }
+  .panel .tag { font-style: italic; color: #b9a888; margin-bottom: 12px; }
+  .panel p { font-size: 16px; line-height: 1.5; margin: 8px 0; }
+  .panel ul { margin: 8px 0; padding-left: 20px; font-size: 15px; line-height: 1.6; }
+  .panel button, #btns button { font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 14px; letter-spacing: 1px; background: #d9a521; color: #14100b;
+    border: 2px solid #d9a521; padding: 9px 18px; cursor: pointer; margin-top: 10px; }
+  .panel button:hover, #btns button:hover { background: #e8ddc4; border-color: #e8ddc4; }
+  #btns { margin-top: 8px; display: flex; gap: 8px; }
+  #btns button { margin-top: 0; background: #241610; color: #e8ddc4; border-color: #6b4423; }
+  .hidden { display: none !important; }
+  #boil { height: 8px; background: #241610; border: 1px solid #6b4423; margin-top: 4px; }
+  #boilfill { height: 100%; width: 0%; background: #d9a521; }
+  @media (max-width: 480px) { #wrap { padding: 4px; } header h1 { font-size: 17px; }
+    header { flex-wrap: wrap; } #hud { font-size: 12px; gap: 8px; } .slot { width: 84px; } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <header>
+    <div><h1>WARUNG SENJA</h1><div class="sub">Pasar Senja, Pekanbaru. Last cup before closing.</div></div>
+    <div id="hud">
+      <span>LAMPS <b id="hudLamps">0/3</b></span>
+      <span>SERVED <b id="hudServed">0/3</b></span>
+      <span>CLOSES IN <b id="hudTime">10:00</b></span>
+    </div>
+  </header>
+  <div id="stage">
+    <canvas id="scene" width="960" height="540"></canvas>
+    <div id="startOverlay" class="overlay"><div class="panel">
+      <h2>WARUNG SENJA</h2>
+      <div class="tag">A point and click game. One warung, three lamps, three customers, one last cup.</div>
+      <p>You are Darman, 58, keeper of the last coffee warung before the night market closes in Pekanbaru. The warung remembers every cup you serve. Light the lamps, brew the coffee, and find out who lost the drawer key twenty years ago.</p>
+      <ul>
+        <li>Click a hotspot to use it. Click an item in your tray first to pick it up, then click where it belongs.</li>
+        <li>Serve all three customers before the market closes in 10 minutes.</li>
+        <li>Watch the dialogue. The customers tell you where things are.</li>
+      </ul>
+      <button id="startBtn">OPEN THE WARUNG</button>
+    </div></div>
+    <div id="endOverlay" class="overlay hidden"><div class="panel">
+      <h2 id="endTitle">WARUNG CLOSED</h2>
+      <div class="tag" id="endTag"></div>
+      <p id="endText"></p>
+      <p id="endStats"></p>
+      <button id="againBtn">PLAY AGAIN</button>
+    </div></div>
+    <div id="pauseOverlay" class="overlay hidden"><div class="panel">
+      <h2>PAUSED</h2>
+      <p>The kettle waits. The lamps wait. Press Esc or click below to keep serving.</p>
+      <button id="resumeBtn">KEEP SERVING</button>
+    </div></div>
+  </div>
+  <div id="hint">Move the mouse over the warung. Click the things that glow.</div>
+  <div id="dialogue"><div class="who" id="dlgWho">DARMAN</div><div class="line" id="dlgLine">Pasar sudah sepi. Tiga lampu, tiga pelanggan, satu cangkir terakhir.</div><div id="boil" class="hidden"><div id="boilfill"></div></div></div>
+  <div id="inventory"><div class="label">YOUR TRAY - CLICK AN ITEM, THEN CLICK WHERE IT GOES</div><div id="slots"></div></div>
+  <div id="btns">
+    <button id="pauseBtn">PAUSE (Esc)</button>
+    <button id="restartBtn">RESTART (R)</button>
+    <button id="hintBtn">WHAT NOW?</button>
+  </div>
+</div>
+<script>
+"use strict";
+/* WARUNG SENJA - a point and click game for make.fun.
+   One painted warung, three customers, one lost key. All art is drawn
+   on canvas in this file. No network, no images, no audio files. */
+const params = new URLSearchParams(location.search);
+const SEED = parseInt(params.get("seed") || "20261207", 10) || 20261207;
+function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0;
+  let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const rng = mulberry32(SEED);
+
+const canvas = document.getElementById("scene");
+const ctx = canvas.getContext("2d");
+const dlgWho = document.getElementById("dlgWho");
+const dlgLine = document.getElementById("dlgLine");
+const hintEl = document.getElementById("hint");
+const slotsEl = document.getElementById("slots");
+
+const ITEMS = {
+  kettle:  { name: "Ceret",     color: "#8a8a7a", draw: drawKettleIcon },
+  matches: { name: "Korek Api", color: "#b3402a", draw: drawMatchIcon },
+  cupKopi: { name: "Kopi Tubruk", color: "#3a2418", draw: drawCupIcon },
+  cupManis:{ name: "Kopi Manis",  color: "#3a2418", draw: drawCupIcon },
+  cupPahit:{ name: "Kopi Pahit",  color: "#1d1210", draw: drawCupIcon },
+  sugar:   { name: "Gula Batu", color: "#e8ddc4", draw: drawSugarIcon },
+  key:     { name: "Kunci Laci", color: "#d9a521", draw: drawKeyIcon },
+  letter:  { name: "Surat Lama", color: "#e8ddc4", draw: drawLetterIcon },
+};
+const START_TRAY = ["kettle", "matches"];
+
+const HOTSPOTS = [
+  { id: "lamp",    name: "Lampu Gantung",  x: 250, y: 18,  w: 110, h: 120, label: "Lampu gantung. It needs a match." },
+  { id: "stove",   name: "Kompor Arang",   x: 360, y: 300, w: 120, h: 110, label: "Kompor arang. The kettle boils here." },
+  { id: "coffee",  name: "Kaleng Kopi",    x: 500, y: 318, w: 56,  h: 72,  label: "Kaleng kopi. Robusta from Kampar." },
+  { id: "sugar",   name: "Toples Gula",    x: 566, y: 322, w: 52,  h: 68,  label: "Toples gula batu. Sweet, but only when asked." },
+  { id: "pot",     name: "Pot Melati",     x: 14,  y: 428, w: 86,  h: 92,  label: "Pot melati by the door. Something is buried in the soil." },
+  { id: "drawer",  name: "Laci Kasir",     x: 404, y: 452, w: 128, h: 72,  label: "Laci kasir. Locked for twenty years." },
+  { id: "ratna",   name: "Bu Ratna",       x: 636, y: 268, w: 116, h: 168, label: "Bu Ratna, a teacher. She wants kopi tubruk." },
+  { id: "jali",    name: "Pak Jali",       x: 768, y: 268, w: 116, h: 168, label: "Pak Jali, a fisherman. He wants kopi manis." },
+  { id: "seno",    name: "Pak Seno",       x: 636, y: 268, w: 116, h: 168, label: "Pak Seno, an old man. He wants kopi pahit, no sugar, like before." },
+];
+
+function freshState() {
+  return {
+    started: false, paused: false, won: false, lost: false,
+    step: 0, lamps: 0, served: 0, timeLeft: 600,
+    tray: START_TRAY.slice(), selected: null,
+    boiled: false, boiling: false, coffeeInCup: false,
+    ratnaHere: true, jaliHere: false, senoHere: false,
+    ratnaServed: false, jaliServed: false, senoServed: false,
+    sugarTaken: false, keyFound: false, drawerOpen: false, letterRead: false,
+    hover: null, boilPct: 0, steam: [],
+    smileWho: null, smileUntil: 0, darmanSmileUntil: 0, pourAt: 0, lampFlashAt: 0,
+  };
+}
+let S = freshState();
+let steamSeed = [];
+for (let i = 0; i < 14; i++) steamSeed.push({ x: rng(), y: rng(), s: 0.5 + rng() });
+let dustSeed = [];
+for (let i = 0; i < 22; i++) dustSeed.push({ x: rng(), y: rng(), r: 0.7 + rng() * 1.3, ph: rng() * 6.28, sp: 0.15 + rng() * 0.45 });
+let grainSeed = [];
+for (let i = 0; i < 7; i++) grainSeed.push({ y: rng(), ph: rng() * 6.28, amp: 1 + rng() * 2 });
+
+function say(who, line) { dlgWho.textContent = who; dlgLine.textContent = line; }
+function logHint(t) { hintEl.textContent = t; }
+
+function trayHas(id) { return S.tray.indexOf(id) !== -1; }
+function trayAdd(id) { if (!trayHas(id)) S.tray.push(id); renderTray(); }
+function trayRemove(id) { const i = S.tray.indexOf(id); if (i !== -1) S.tray.splice(i, 1); if (S.selected === id) S.selected = null; renderTray(); }
+
+function renderTray() {
+  slotsEl.innerHTML = "";
+  const shown = S.tray.slice(0, 7);
+  shown.forEach(function (id) {
+    const d = document.createElement("div");
+    d.className = "slot" + (S.selected === id ? " sel" : "");
+    const c = document.createElement("canvas");
+    c.width = 44; c.height = 30;
+    const g = c.getContext("2d");
+    ITEMS[id].draw(g, 22, 15);
+    d.appendChild(c);
+    const n = document.createElement("div");
+    n.className = "nm"; n.textContent = ITEMS[id].name;
+    d.appendChild(n);
+    d.onclick = function () { S.selected = (S.selected === id ? null : id);
+      renderTray(); logHint(S.selected ? ITEMS[id].name + " in hand. Click where it goes." : "Put it back."); };
+    slotsEl.appendChild(d);
+  });
+  for (let i = shown.length; i < 2; i++) {
+    const d = document.createElement("div");
+    d.className = "slot empty"; d.textContent = "empty";
+    slotsEl.appendChild(d);
+  }
+}
+renderTray();
+
+/* ---- item icons (small canvas drawings, no emoji) ---- */
+function drawKettleIcon(g, x, y) { g.fillStyle = "#8a8a7a"; g.fillRect(x - 12, y - 8, 24, 16);
+  g.fillStyle = "#5a5a4a"; g.fillRect(x - 12, y - 8, 24, 4);
+  g.strokeStyle = "#5a5a4a"; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 12, y - 2); g.lineTo(x - 18, y - 8); g.stroke();
+  g.beginPath(); g.moveTo(x + 12, y - 2); g.lineTo(x + 18, y + 2); g.stroke(); }
+function drawMatchIcon(g, x, y) { g.fillStyle = "#b3402a"; g.fillRect(x - 14, y - 10, 28, 20);
+  g.fillStyle = "#e8ddc4"; g.fillRect(x - 14, y - 10, 28, 5);
+  g.fillStyle = "#14100b"; g.font = "bold 9px monospace"; g.fillText("KOREK", x - 12, y + 6); }
+function drawCupIcon(g, x, y) { g.fillStyle = "#e8ddc4"; g.fillRect(x - 11, y - 8, 22, 14);
+  g.fillStyle = "#2a1608"; g.fillRect(x - 11, y - 8, 22, 4);
+  g.strokeStyle = "#e8ddc4"; g.lineWidth = 2; g.beginPath(); g.arc(x + 13, y, 5, -1.2, 1.2); g.stroke(); }
+function drawSugarIcon(g, x, y) { g.fillStyle = "#e8ddc4";
+  g.beginPath(); g.moveTo(x, y - 10); g.lineTo(x + 8, y + 6); g.lineTo(x - 8, y + 6); g.closePath(); g.fill();
+  g.fillStyle = "#d9a521"; g.fillRect(x - 3, y - 4, 6, 6); }
+function drawKeyIcon(g, x, y) { g.strokeStyle = "#d9a521"; g.lineWidth = 3;
+  g.beginPath(); g.arc(x - 6, y, 6, 0, 7); g.stroke();
+  g.beginPath(); g.moveTo(x, y); g.lineTo(x + 14, y); g.moveTo(x + 10, y); g.lineTo(x + 10, y + 5); g.moveTo(x + 14, y); g.lineTo(x + 14, y + 5); g.stroke(); }
+function drawLetterIcon(g, x, y) { g.fillStyle = "#e8ddc4"; g.fillRect(x - 12, y - 9, 24, 18);
+  g.strokeStyle = "#6b4423"; g.lineWidth = 1; g.beginPath();
+  g.moveTo(x - 8, y - 4); g.lineTo(x + 8, y - 4); g.moveTo(x - 8, y); g.lineTo(x + 5, y); g.moveTo(x - 8, y + 4); g.lineTo(x + 8, y + 4); g.stroke(); }
+
+/* ---- the puzzle: what each hotspot does ---- */
+function needItem(id, what) {
+  if (S.selected !== id) { say("DARMAN", what); return false; }
+  return true;
+}
+function lightLamp() {
+  if (S.lamps >= 1) { say("DARMAN", "That lamp is already burning. The other lamps wait for their customers."); return; }
+  if (!needItem("matches", "The lamp is cold. Pick up the matchbox first, then click the lamp.")) return;
+  S.lamps = 1; S.step = 1; S.lampFlashAt = performance.now();
+  say("DARMAN", "One lamp lit. The warung wakes up. Now the water, before the first customer asks.");
+  logHint("Lamp 1 of 3 lit. Boil the water on the stove.");
+}
+function useStove() {
+  if (S.boiling) return;
+  if (S.boiled) { say("DARMAN", "The water is already boiling. Pour it while it is hot."); return; }
+  if (!needItem("kettle", "The kettle sits on the shelf. Pick it up first, then click the stove.")) return;
+  S.boiling = true; S.boilPct = 0; S.step = Math.max(S.step, 1);
+  document.getElementById("boil").classList.remove("hidden");
+  say("DARMAN", "Arang menyala. The kettle sings in a minute.");
+  let t0 = Date.now();
+  const token = S;
+  const iv = setInterval(function () {
+    if (S !== token || !S.boiling) { clearInterval(iv); return; }
+    if (S.won || S.lost) { clearInterval(iv); S.boiling = false;
+      document.getElementById("boil").classList.add("hidden"); return; }
+    if (S.paused) { t0 += 50; return; }
+    S.boilPct = Math.min(100, (Date.now() - t0) / 30);
+    document.getElementById("boilfill").style.width = S.boilPct + "%";
+    if (S.boilPct >= 100) {
+      clearInterval(iv);
+      S.boiling = false; S.boiled = true; if (S.step < 2) S.step = 2;
+      document.getElementById("boil").classList.add("hidden");
+      say("DARMAN", "Air mendidih. Hot water, ready to pour.");
+      logHint("Water boiled. Click the coffee tin, then the kettle.");
+    }
+  }, 50);
+}
+function finishBoilNow() { S.boiling = false; S.boiled = true; S.boilPct = 100;
+  document.getElementById("boil").classList.add("hidden"); }
+function useCoffee() {
+  if (!S.boiled) { say("DARMAN", "Grind first, pour later. Boil the water on the stove."); return; }
+  const hadCup = S.coffeeInCup;
+  S.coffeeInCup = true; S.pourAt = performance.now();
+  trayRemove("cupKopi"); trayRemove("cupManis"); trayRemove("cupPahit");
+  if (S.step >= 7) { trayAdd("cupPahit"); S.step = 7; }
+  else if (S.sugarTaken && S.step === 4) trayAdd("cupManis");
+  else trayAdd("cupKopi");
+  if (S.step === 2) S.step = 3;
+  S.boiled = false;
+  say("DARMAN", hadCup ? "Fresh cup, poured again. Serve it while it is hot." : "Kopi tubruk, poured thick and dark. Serve it while it is hot.");
+  logHint("Coffee brewed. Click a customer to serve it.");
+}
+function useSugar() {
+  if (S.sugarTaken) { say("DARMAN", "The sugar jar is open. Enough for one cup."); return; }
+  S.sugarTaken = true; trayAdd("sugar");
+  if (trayHas("cupKopi")) { trayRemove("cupKopi"); trayRemove("sugar"); trayAdd("cupManis");
+    say("DARMAN", "One lump of rock sugar, stirred in. Kopi manis, the way Pak Jali likes it.");
+    logHint("Kopi manis ready. Serve Pak Jali."); return; }
+  say("DARMAN", "Gula batu, one lump. Pak Jali likes his coffee sweet.");
+  logHint("Sugar in your tray. Brew his coffee, then add the sugar.");
+}
+function usePot() {
+  if (S.step < 5) { say("DARMAN", "Melati by the door. It smells like rain that has not come yet."); return; }
+  if (S.keyFound) { say("DARMAN", "Only soil and roots now. The key is already in my hand."); return; }
+  S.keyFound = true; trayAdd("key");
+  say("DARMAN", "There. Under the jasmine, where Bu Ratna said it would be. The drawer key.");
+  logHint("Drawer key found. Open the cash drawer.");
+}
+function useDrawer() {
+  if (!S.keyFound) { say("DARMAN", "Locked. Twenty years locked, and I lost the key the day I stopped looking."); return; }
+  if (S.drawerOpen && !S.letterRead) {
+    S.letterRead = true; S.lamps = 3; S.step = 7; S.senoHere = true; S.jaliHere = false; trayAdd("letter");
+    say("DARMAN", "A letter, never sent. It is addressed to me, from Seno, the year he left Pekanbaru.");
+    logHint("Letter read. All three lamps are lit. The last customer is coming.");
+    return;
+  }
+  if (S.drawerOpen) { say("DARMAN", "The drawer is open. A photo, and a letter that waited twenty years."); return; }
+  if (!needItem("key", "The drawer needs its key. Pick up the drawer key first.")) return;
+  S.drawerOpen = true; S.step = 6;
+  say("DARMAN", "The drawer opens. Inside: a photo of two boys by this counter, and a letter.");
+  logHint("Drawer open. Click it again to read the letter.");
+}
+function serveCustomer(who) {
+  const cup = S.tray.indexOf("cupKopi") !== -1 ? "cupKopi"
+    : S.tray.indexOf("cupManis") !== -1 ? "cupManis"
+    : S.tray.indexOf("cupPahit") !== -1 ? "cupPahit" : null;
+  if (!cup) { say("DARMAN", "No cup in hand. Brew the coffee first, then serve it."); return; }
+  if (who === "ratna") {
+    if (S.ratnaServed) { say("BU RATNA", "Terima kasih, Mas. I will tell my students about this warung."); return; }
+    if (cup !== "cupKopi") { say("BU RATNA", "I asked for kopi tubruk, plain. No sugar in mine."); return; }
+    trayRemove("cupKopi"); S.ratnaServed = true; S.served = 1; S.step = 4; S.jaliHere = true; S.ratnaHere = false; S.lamps = 2;
+    S.smileWho = "ratna"; S.smileUntil = performance.now() + 1600; S.darmanSmileUntil = performance.now() + 1600;
+    say("BU RATNA", "Pahitnya jujur. Before I go: the drawer key fell under the jasmine pot, years ago. I saw it.");
+    logHint("Ratna served. Lamp 2 lit. Pak Jali is here. He wants kopi manis.");
+  } else if (who === "jali") {
+    if (S.jaliServed) { say("PAK JALI", "Good coffee. The fish can wait one more cup."); return; }
+    if (!S.ratnaServed) { say("PAK JALI", "Ratna first. A warung serves in order, even at dusk."); return; }
+    if (cup !== "cupManis") { say("PAK JALI", "Mine is kopi manis. Sweet, with the rock sugar."); return; }
+    trayRemove("cupManis"); trayRemove("sugar"); S.jaliServed = true; S.served = 2; S.step = 5;
+    S.smileWho = "jali"; S.smileUntil = performance.now() + 1600; S.darmanSmileUntil = performance.now() + 1600;
+    say("PAK JALI", "Manisnya pas. The drawer has been locked since Seno left. Go on, look under the jasmine.");
+    logHint("Jali served. Check the jasmine pot by the door.");
+  } else if (who === "seno") {
+    if (cup !== "cupPahit") { say("PAK SENO", "No sugar. Kopi pahit, like the old days."); return; }
+    trayRemove("cupPahit"); S.senoServed = true; S.served = 3;
+    S.smileWho = "seno"; S.smileUntil = performance.now() + 1600; S.darmanSmileUntil = performance.now() + 1600;
+    say("PAK SENO", "Twenty years, and the coffee tastes the same. Darman. I came back to return the key, but you found it first.");
+    winGame();
+  }
+  S.coffeeInCup = false;
+}
+function winGame() {
+  S.won = true;
+  document.getElementById("endTitle").textContent = "LAST CUP SERVED";
+  document.getElementById("endTag").textContent = "The warung remembers. So does Seno.";
+  document.getElementById("endText").textContent = "Seno stayed until the lamps burned low. The key was his, lost the night he left Pekanbaru twenty years ago. He came back to return it, and found his cup waiting. Three lamps, three customers, one last cup. Warung Senja closes, but the light stays on.";
+  document.getElementById("endStats").textContent = "Served 3 of 3. Lamps 3 of 3. Time left: " + fmtTime(S.timeLeft) + ".";
+  document.getElementById("endOverlay").classList.remove("hidden");
+  document.title = "WARUNG SENJA - WIN";
+}
+function loseGame() {
+  S.lost = true;
+  document.getElementById("endTitle").textContent = "THE MARKET CLOSED";
+  document.getElementById("endTag").textContent = "The lamps went out one by one.";
+  document.getElementById("endText").textContent = "The market bell rang and the warung went dark with cups unserved. Darman wipes the counter and tries again tomorrow. The key is still under the jasmine.";
+  document.getElementById("endStats").textContent = "Served " + S.served + " of 3. Lamps " + S.lamps + " of 3.";
+  document.getElementById("endOverlay").classList.remove("hidden");
+  document.title = "WARUNG SENJA - LOSE";
+}
+function fmtTime(s) { s = Math.max(0, Math.ceil(s)); return String(Math.floor(s / 60)) + ":" + String(s % 60).padStart(2, "0"); }
+function whatNow() {
+  const hints = [
+    "Pick up the matchbox, then click the hanging lamp.",
+    "Pick up the kettle, then click the stove to boil water.",
+    "Click the coffee tin while the water is hot.",
+    "Serve Bu Ratna her kopi tubruk, plain.",
+    "Take the rock sugar, brew Pak Jali a kopi manis.",
+    "Look under the jasmine pot by the door.",
+    "Open the cash drawer with the key, then read the letter.",
+    "Brew a kopi pahit, no sugar, for Pak Seno.",
+  ];
+  const i = Math.min(S.step, 7);
+  say("DARMAN", hints[i]);
+}
+function handleHotspot(id) {
+  if (!S.started || S.paused || S.won || S.lost) return;
+  if (id === "lamp") lightLamp();
+  else if (id === "stove") useStove();
+  else if (id === "coffee") useCoffee();
+  else if (id === "sugar") useSugar();
+  else if (id === "pot") usePot();
+  else if (id === "drawer") useDrawer();
+  else if (id === "ratna") { if (S.ratnaHere) serveCustomer("ratna"); }
+  else if (id === "jali") { if (S.jaliHere) serveCustomer("jali"); }
+  else if (id === "seno") { if (S.senoHere) serveCustomer("seno"); }
+  renderTray();
+}
+
+/* ---- painting the warung (all canvas, flat shapes, dusk palette) ---- */
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function glow(x, y, r, color, a) { const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+  g.addColorStop(0, color); g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+function diamond(x, y, r) { ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y);
+  ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill(); }
+
+function drawLamp(x, y, lit, t) {
+  const sway = Math.sin(t / 1100 + x) * 2.5;
+  const lx = x + sway;
+  ctx.strokeStyle = "#14100b"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x, y - 18); ctx.lineTo(lx, y); ctx.stroke();
+  if (lit) {
+    const flick = Math.sin(t / 300) * 5 + Math.sin(t / 137) * 3;
+    glow(lx, y + 8, 80, "#d9a521", 0.10);
+    glow(lx, y + 26, 112 + flick, "#d9a521", 0.22);
+    glow(lx, y + 26, 48, "#f5c542", 0.30);
+  }
+  ctx.fillStyle = "#6b4423"; ctx.beginPath(); ctx.moveTo(lx - 26, y); ctx.lineTo(lx + 26, y); ctx.lineTo(lx + 14, y + 26); ctx.lineTo(lx - 14, y + 26); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = lit ? "#f5c542" : "#8a7a5a"; ctx.beginPath(); ctx.arc(lx, y + 26, 9, 0, 7); ctx.fill();
+}
+function drawPerson(x, y, skin, shirt, hair, hat, glasses, s, extra, opts, t) {
+  s = s || 1; opts = opts || {}; t = t || 0;
+  const w = opts.wide || 1;
+  const breathe = Math.sin(t / 700 + (opts.phase || 0)) * 1.5;
+  const hy = y + breathe + (opts.stoop ? 8 * s : 0);
+  /* ground shadow, so each figure sits on the floor */
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.beginPath(); ctx.ellipse(x, y + 84 * s, 30 * s * w, 6 * s, 0, 0, 7); ctx.fill();
+  /* body: width is the silhouette. Ratna slender, Jali broad, Seno stooped */
+  ctx.fillStyle = shirt; rr(x - 26 * s * w, hy + 18 * s, 52 * s * w, 62 * s, 8); ctx.fill();
+  if (opts.stoop) { ctx.fillStyle = shirt; ctx.beginPath(); ctx.arc(x, hy + 20 * s, 24 * s * w, Math.PI, 0); ctx.fill(); }
+  if (opts.pattern === "plaid") {
+    for (let i = 0; i < 6; i++) { ctx.fillStyle = i % 2 ? "#e8ddc4" : "#b3402a";
+      ctx.fillRect(x - 26 * s * w + i * (52 * s * w / 6), hy + 56 * s, 52 * s * w / 6, 24 * s); }
+  }
+  if (opts.pattern === "stripes") { ctx.fillStyle = "rgba(232,221,196,0.28)";
+    ctx.fillRect(x - 24 * s * w, hy + 42 * s, 48 * s * w, 3);
+    ctx.fillRect(x - 24 * s * w, hy + 54 * s, 48 * s * w, 3);
+    ctx.fillRect(x - 24 * s * w, hy + 66 * s, 48 * s * w, 3); }
+  if (opts.apron) {
+    ctx.fillStyle = "#b3402a"; rr(x - 20 * s, hy + 24 * s, 40 * s, 54 * s, 4); ctx.fill();
+    ctx.fillStyle = "#8a2a1a"; ctx.fillRect(x - 12 * s, hy + 52 * s, 24 * s, 14 * s);
+    ctx.strokeStyle = "#b3402a"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x - 16 * s, hy + 20 * s); ctx.lineTo(x - 20 * s, hy + 34 * s); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 16 * s, hy + 20 * s); ctx.lineTo(x + 20 * s, hy + 34 * s); ctx.stroke();
+    /* towel over the left shoulder */
+    ctx.fillStyle = "#e8ddc4"; ctx.fillRect(x - 28 * s, hy + 18 * s, 10 * s, 26 * s);
+    ctx.fillStyle = "#b3402a"; ctx.fillRect(x - 28 * s, hy + 38 * s, 10 * s, 3 * s);
+  }
+  /* head */
+  ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(x, hy, 17 * s, 0, 7); ctx.fill();
+  ctx.fillStyle = hair;
+  if (hat === "cap") { ctx.beginPath(); ctx.arc(x, hy - 4 * s, 17 * s, Math.PI, 0); ctx.fill();
+    ctx.fillRect(x - 20 * s, hy - 6 * s, 40 * s, 5 * s); }
+  else if (hat === "bun") { ctx.beginPath(); ctx.arc(x, hy - 6 * s, 17 * s, Math.PI, 0); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, hy - 20 * s, 7 * s, 0, 7); ctx.fill(); }
+  else if (hat === "white") { ctx.beginPath(); ctx.arc(x, hy - 8 * s, 16 * s, Math.PI, 0); ctx.fill(); }
+  else { ctx.beginPath(); ctx.arc(x, hy - 8 * s, 17 * s, Math.PI, 0); ctx.fill(); }
+  /* eyes, with a slow blink so the figures feel alive */
+  const blink = ((t / 2600 + (opts.phase || 0)) % 1) < 0.06;
+  ctx.fillStyle = "#14100b";
+  if (blink) {
+    ctx.fillRect(x - 9 * s, hy - 1, 6 * s, 1.5); ctx.fillRect(x + 3 * s, hy - 1, 6 * s, 1.5);
+  } else {
+    ctx.beginPath(); ctx.arc(x - 6 * s, hy - 1, 2 * s, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 6 * s, hy - 1, 2 * s, 0, 7); ctx.fill();
+  }
+  /* mouth: a small line at rest, a curve when the customer is served */
+  ctx.strokeStyle = "#14100b"; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  if (opts.smile) ctx.arc(x, hy + 5 * s, 5 * s, 0.15 * Math.PI, 0.85 * Math.PI);
+  else { ctx.moveTo(x - 3 * s, hy + 8 * s); ctx.lineTo(x + 3 * s, hy + 8 * s); }
+  ctx.stroke();
+  if (glasses) { ctx.strokeStyle = "#14100b"; ctx.lineWidth = 1.5;
+    ctx.strokeRect(x - 11 * s, hy - 5 * s, 10 * s, 8 * s); ctx.strokeRect(x + 1 * s, hy - 5 * s, 10 * s, 8 * s); }
+  if (extra === "mustache") { ctx.fillStyle = "#14100b"; ctx.fillRect(x - 7 * s, hy + 6 * s, 14 * s, 3 * s); }
+  if (extra === "shawl") { ctx.fillStyle = "#8a2a1a";
+    ctx.beginPath(); ctx.moveTo(x - 26 * s, hy + 20 * s); ctx.lineTo(x + 26 * s, hy + 20 * s);
+    ctx.lineTo(x, hy + 56 * s); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#d9a521";
+    diamond(x - 13 * s, hy + 32 * s, 3); diamond(x, hy + 42 * s, 3); diamond(x + 13 * s, hy + 32 * s, 3); }
+  if (extra === "cane") { ctx.strokeStyle = "#6b4423"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x + 30 * s, hy + 34 * s); ctx.lineTo(x + 40 * s, hy + 108 * s); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x + 30 * s, hy + 32 * s, 4, Math.PI, 0); ctx.stroke(); }
+}
+function drawTable(x, y) {
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.beginPath(); ctx.ellipse(x, y + 78, 62, 6, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#3a2210"; ctx.fillRect(x - 8, y + 10, 16, 66);
+  ctx.fillStyle = "#4a2c15"; ctx.fillRect(x - 58, y, 116, 10);
+  /* brick cloth with a turmeric diamond edge */
+  ctx.fillStyle = "#b3402a"; ctx.fillRect(x - 58, y + 10, 116, 24);
+  ctx.fillStyle = "#d9a521";
+  for (let i = 0; i < 6; i++) diamond(x - 48 + i * 20, y + 28, 3);
+  ctx.fillStyle = "#e8ddc4"; ctx.beginPath(); ctx.arc(x - 30, y - 4, 9, 0, 7); ctx.fill();
+  ctx.fillStyle = "#2a1608"; ctx.beginPath(); ctx.arc(x - 30, y - 4, 6, 0, 7); ctx.fill();
+  ctx.fillStyle = "#e8ddc4"; ctx.beginPath(); ctx.arc(x + 30, y - 4, 9, 0, 7); ctx.fill();
+  ctx.fillStyle = "#2a1608"; ctx.beginPath(); ctx.arc(x + 30, y - 4, 6, 0, 7); ctx.fill();
+}
+function drawSteam(x, y, t, sc) {
+  sc = sc || 1;
+  ctx.strokeStyle = "rgba(232,221,196,0.55)"; ctx.lineWidth = 2;
+  steamSeed.forEach(function (p, i) {
+    const h = 60 * sc;
+    const yy = y - ((t / 40 + p.y * h) % h);
+    const xx = x + Math.sin((t / 500) + i) * 6 * sc + (p.x - 0.5) * 20 * sc;
+    ctx.globalAlpha = 0.55 * (1 - (y - yy) / h);
+    ctx.beginPath(); ctx.moveTo(xx, yy); ctx.quadraticCurveTo(xx + 5 * sc, yy - 6 * sc, xx - 2 * sc, yy - 12 * sc); ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
+}
+function hotspotState(h) {
+  if (h.id === "lamp") return S.lamps >= 1 ? "done" : (S.selected === "matches" ? "ready" : "idle");
+  if (h.id === "stove") { if (S.boiled || S.boiling) return "done"; return S.selected === "kettle" ? "ready" : "idle"; }
+  if (h.id === "coffee") { if (S.coffeeInCup) return "done"; return S.boiled ? "ready" : "idle"; }
+  if (h.id === "sugar") return S.sugarTaken ? "done" : "idle";
+  if (h.id === "pot") { if (S.keyFound) return "done"; return S.step >= 5 ? "ready" : "idle"; }
+  if (h.id === "drawer") { if (S.letterRead) return "done"; if (S.drawerOpen) return "ready"; if (!S.keyFound) return "idle"; return "ready"; }
+  if (h.id === "ratna") { if (S.ratnaServed) return "done"; return trayHas("cupKopi") ? "ready" : "idle"; }
+  if (h.id === "jali") { if (S.jaliServed) return "done"; return trayHas("cupManis") ? "ready" : "idle"; }
+  if (h.id === "seno") { if (S.senoServed) return "done"; return trayHas("cupPahit") ? "ready" : "idle"; }
+  return "idle";
+}
+function drawHotspotRing(h, t) {
+  const stt = hotspotState(h);
+  if (stt === "done") return;
+  if (stt === "ready") {
+    const pulse = 0.6 + 0.35 * Math.sin(t / 350);
+    ctx.strokeStyle = "rgba(217,165,33," + pulse + ")";
+    ctx.lineWidth = 3; ctx.setLineDash([8, 5]);
+    rr(h.x - 4, h.y - 4, h.w + 8, h.h + 8, 10); ctx.stroke(); ctx.setLineDash([]);
+    glow(h.x + h.w / 2, h.y + h.h / 2, Math.max(h.w, h.h) * 0.7, "#d9a521", 0.12);
+  } else {
+    ctx.strokeStyle = "rgba(217,165,33,0.16)";
+    ctx.lineWidth = 1.5; ctx.setLineDash([5, 6]);
+    rr(h.x - 4, h.y - 4, h.w + 8, h.h + 8, 10); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (S.hover === h.id) {
+    ctx.strokeStyle = "#d9a521"; ctx.lineWidth = 3;
+    rr(h.x - 4, h.y - 4, h.w + 8, h.h + 8, 10); ctx.stroke();
+  }
+}
+
+function drawScene(t) {
+  ctx.fillStyle = "#241610"; ctx.fillRect(0, 0, 960, 540);
+  /* back wall first, so the window sits in it, not under it */
+  ctx.fillStyle = "#2e1d12"; ctx.fillRect(0, 32, 960, 300);
+  ctx.strokeStyle = "rgba(0,0,0,0.10)"; ctx.lineWidth = 2;
+  for (let i = 1; i < 8; i++) { ctx.beginPath(); ctx.moveTo(i * 120, 32); ctx.lineTo(i * 120, 332); ctx.stroke(); }
+  /* dusk sky through the window: cold dusk above, warm brick horizon, low sun */
+  ctx.fillStyle = "#3a2418"; ctx.fillRect(600, 30, 330, 66);
+  ctx.fillStyle = "#b3402a"; ctx.fillRect(600, 96, 330, 44);
+  ctx.fillStyle = "#d9a521"; ctx.beginPath(); ctx.arc(872, 108, 22, 0, 7); ctx.fill();
+  ctx.fillStyle = "#14100b";
+  ctx.beginPath(); ctx.moveTo(600, 180); ctx.lineTo(600, 150); ctx.lineTo(640, 132);
+  ctx.lineTo(680, 150); ctx.lineTo(720, 150); ctx.lineTo(720, 180); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.arc(800, 150, 26, Math.PI, 0); ctx.fill(); ctx.fillRect(774, 150, 52, 30);
+  ctx.fillRect(842, 118, 10, 62);
+  ctx.beginPath(); ctx.moveTo(842, 118); ctx.lineTo(847, 104); ctx.lineTo(852, 118); ctx.closePath(); ctx.fill();
+  ctx.fillRect(880, 140, 80, 40);
+  /* market life outside: stall lights, walkers and a slow cart pass the window */
+  ctx.save(); ctx.beginPath(); ctx.rect(606, 36, 318, 138); ctx.clip();
+  for (let i = 0; i < 5; i++) {
+    const fl = 0.5 + 0.4 * Math.sin(t / 300 + i * 1.7);
+    ctx.fillStyle = "rgba(217,165,33," + fl + ")"; ctx.fillRect(640 + i * 56, 132 + (i % 2) * 6, 4, 4);
+  }
+  ctx.fillStyle = "#14100b";
+  for (let i = 0; i < 2; i++) {
+    const wx = 606 + ((t * 0.018 * (i + 1) + i * 190) % 380);
+    const wy = 172;
+    const step = Math.sin(t / 120 + i * 3) * 3;
+    ctx.beginPath(); ctx.arc(wx, wy - 26, 6, 0, 7); ctx.fill();
+    ctx.fillRect(wx - 6, wy - 20, 12, 20);
+    ctx.fillRect(wx - 5, wy, 4, 6 + step); ctx.fillRect(wx + 1, wy, 4, 6 - step);
+  }
+  const cx = 606 + ((t * 0.006 + 60) % 400);
+  ctx.fillRect(cx - 16, 156, 32, 12);
+  ctx.beginPath(); ctx.arc(cx - 10, 170, 5, 0, 7); ctx.arc(cx + 10, 170, 5, 0, 7); ctx.fill();
+  ctx.restore();
+  /* window frame, sign, one bird */
+  ctx.fillStyle = "#14100b";
+  ctx.fillRect(600, 30, 330, 6); ctx.fillRect(600, 174, 330, 6);
+  ctx.fillRect(600, 30, 6, 150); ctx.fillRect(924, 30, 6, 150); ctx.fillRect(758, 30, 6, 150);
+  ctx.fillStyle = "#e8ddc4"; ctx.font = "13px monospace"; ctx.fillText("PASAR SENJA", 614, 52);
+  ctx.strokeStyle = "#14100b"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(630, 70); ctx.quadraticCurveTo(636, 64, 642, 70);
+  ctx.moveTo(642, 70); ctx.quadraticCurveTo(648, 64, 654, 70); ctx.stroke();
+  /* awning */
+  for (let i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? "#b3402a" : "#e8ddc4"; ctx.fillRect(i * 120, 0, 120, 26); }
+  ctx.fillStyle = "#6b4423"; ctx.fillRect(0, 26, 960, 6);
+  /* shelves, tins of different sizes */
+  ctx.fillStyle = "#4a2c15"; ctx.fillRect(30, 120, 180, 10); ctx.fillRect(30, 190, 180, 10);
+  ctx.fillStyle = "#b3402a"; ctx.fillRect(48, 88, 26, 32); ctx.fillRect(90, 96, 22, 24);
+  ctx.fillRect(128, 84, 30, 36); ctx.fillRect(168, 98, 18, 22);
+  ctx.fillStyle = "#5a6b3f"; ctx.fillRect(48, 158, 24, 32); ctx.fillRect(88, 166, 28, 24);
+  ctx.fillRect(132, 154, 22, 36); ctx.fillRect(168, 168, 18, 22);
+  ctx.fillStyle = "#d9a521"; ctx.fillRect(52, 88, 18, 4); ctx.fillRect(132, 84, 22, 4);
+  /* string of dried chilies by the shelf */
+  ctx.strokeStyle = "#6b4423"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(228, 60); ctx.lineTo(228, 130); ctx.stroke();
+  ctx.fillStyle = "#b3402a";
+  for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.ellipse(228, 72 + i * 12, 5, 8, 0, 0, 7); ctx.fill(); }
+  ctx.fillStyle = "#d9a521"; ctx.font = "bold 15px monospace"; ctx.fillText("KOPI ROBUSTA KAMPAR", 240, 140);
+  ctx.fillStyle = "#b9a888"; ctx.font = "13px monospace"; ctx.fillText("sejak 1974", 240, 160);
+  /* framed photo of two boys by this counter, on the wall */
+  ctx.fillStyle = "#6b4423"; ctx.fillRect(246, 196, 66, 50);
+  ctx.fillStyle = "#e8ddc4"; ctx.fillRect(252, 202, 54, 38);
+  ctx.fillStyle = "#14100b"; ctx.beginPath(); ctx.arc(266, 224, 6, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(292, 224, 6, 0, 7); ctx.fill();
+  ctx.fillStyle = "#b3402a"; ctx.fillRect(260, 232, 12, 8); ctx.fillRect(286, 232, 12, 8);
+  /* floor, worn planks with knots */
+  ctx.fillStyle = "#1d1210"; ctx.fillRect(0, 460, 960, 80);
+  ctx.strokeStyle = "#14100b"; ctx.lineWidth = 2;
+  for (let i = 1; i < 12; i++) { ctx.beginPath(); ctx.moveTo(i * 80, 462); ctx.lineTo(i * 80, 538); ctx.stroke(); }
+  ctx.fillStyle = "rgba(0,0,0,0.30)";
+  ctx.beginPath(); ctx.ellipse(140, 500, 7, 4, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(560, 490, 6, 4, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(880, 510, 8, 4, 0, 0, 7); ctx.fill();
+  /* door left with jasmine pot */
+  ctx.fillStyle = "#3a2210"; ctx.fillRect(0, 200, 90, 260);
+  ctx.fillStyle = "#d9a521"; ctx.font = "12px monospace"; ctx.fillText("PINTU", 28, 220);
+  ctx.fillStyle = "#b3402a"; ctx.beginPath(); ctx.moveTo(22, 470); ctx.lineTo(92, 470); ctx.lineTo(84, 516); ctx.lineTo(30, 516); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#5a6b3f"; ctx.beginPath(); ctx.arc(57, 452, 26, 0, 7); ctx.fill();
+  ctx.fillStyle = "#e8ddc4"; ctx.beginPath(); ctx.arc(44, 440, 5, 0, 7); ctx.arc(66, 436, 5, 0, 7); ctx.arc(57, 452, 5, 0, 7); ctx.fill();
+  /* lamps, swaying gently on their cords */
+  drawLamp(305, 60, S.lamps >= 1, t);
+  drawLamp(700, 60, S.lamps >= 2, t);
+  drawLamp(880, 60, S.lamps >= 3, t);
+  /* tables and customers, right side. A served customer smiles a moment before leaving. */
+  const nowSm = performance.now();
+  const ratnaSmile = S.smileWho === "ratna" && nowSm < S.smileUntil;
+  const jaliSmile = S.smileWho === "jali" && nowSm < S.smileUntil;
+  const senoSmile = S.smileWho === "seno" && nowSm < S.smileUntil;
+  const darmanSmile = nowSm < S.darmanSmileUntil;
+  drawTable(694, 400); drawTable(826, 400);
+  if (S.ratnaHere || ratnaSmile) drawPerson(694, 330, "#c98d5f", "#b3402a", "#14100b", "bun", false, 0.92, "shawl", { wide: 0.82, phase: 0, smile: ratnaSmile }, t);
+  if (S.jaliHere || jaliSmile) drawPerson(826, 330, "#8a5a33", "#5a6b3f", "#14100b", "cap", false, 1.12, null, { wide: 1.3, phase: 2.1, pattern: "plaid", smile: jaliSmile }, t);
+  if (S.senoHere || senoSmile) drawPerson(694, 330, "#c98d5f", "#6b6b5a", "#e8ddc4", "white", true, 0.95, "cane", { wide: 0.95, stoop: true, phase: 4.2, pattern: "stripes", smile: senoSmile }, t);
+  if (S.ratnaHere || ratnaSmile) drawSteam(664, 392, t, 0.8);
+  if (S.jaliHere || jaliSmile) drawSteam(796, 392, t, 0.8);
+  if (S.senoHere || senoSmile) drawSteam(664, 392, t, 0.8);
+  if (S.ratnaHere || S.senoHere || ratnaSmile || senoSmile) { ctx.fillStyle = "#e8ddc4"; ctx.font = "13px Georgia";
+    ctx.fillText(S.senoHere || senoSmile ? "Pak Seno" : "Bu Ratna", 660, 254); }
+  if (S.jaliHere || jaliSmile) { ctx.fillStyle = "#e8ddc4"; ctx.font = "13px Georgia"; ctx.fillText("Pak Jali", 800, 254); }
+  /* counter, worn wood with plank lines and wavy grain */
+  ctx.fillStyle = "#6b4423"; ctx.fillRect(300, 360, 340, 100);
+  ctx.fillStyle = "#4a2c15"; ctx.fillRect(300, 360, 340, 12);
+  ctx.fillStyle = "#8a5a33"; ctx.fillRect(300, 452, 340, 8);
+  ctx.strokeStyle = "#3a2210"; ctx.lineWidth = 2;
+  for (let i = 1; i < 8; i++) { ctx.beginPath(); ctx.moveTo(300 + i * 42, 374); ctx.lineTo(300 + i * 42, 450); ctx.stroke(); }
+  ctx.strokeStyle = "rgba(0,0,0,0.28)"; ctx.lineWidth = 1.5;
+  grainSeed.forEach(function (g) {
+    ctx.beginPath(); ctx.moveTo(304, 382 + g.y * 62);
+    for (let gx = 304; gx <= 636; gx += 24) ctx.lineTo(gx, 382 + g.y * 62 + Math.sin(gx / 40 + g.ph) * g.amp);
+    ctx.stroke();
+  });
+  /* worn chips along the counter top edge */
+  ctx.fillStyle = "#8a5a33";
+  ctx.fillRect(352, 360, 10, 3); ctx.fillRect(478, 360, 7, 3); ctx.fillRect(588, 360, 12, 3);
+  ctx.fillStyle = "#8a5a33"; ctx.fillRect(300, 360, 340, 3);
+  /* clean cups stacked at the end of the counter */
+  ctx.fillStyle = "#e8ddc4"; ctx.fillRect(322, 344, 18, 16); ctx.fillRect(322, 326, 18, 16);
+  ctx.fillStyle = "#2a1608"; ctx.fillRect(322, 344, 18, 4); ctx.fillRect(322, 326, 18, 4);
+  /* keeper behind the counter, bigger than the customers: he is the anchor */
+  drawPerson(250, 330, "#8a5a33", "#e8ddc4", "#14100b", "cap", false, 1.18, "mustache", { wide: 1.12, apron: true, phase: 1.0, smile: darmanSmile }, t);
+  ctx.fillStyle = "#e8ddc4"; ctx.font = "13px Georgia"; ctx.fillText("Darman, 58", 216, 262);
+  /* stove + kettle */
+  ctx.fillStyle = "#14100b"; rr(370, 330, 100, 42, 6); ctx.fill();
+  ctx.fillStyle = S.boiling || S.boiled ? "#b3402a" : "#4a2c15";
+  ctx.beginPath(); ctx.arc(420, 342, 12, 0, 7); ctx.fill();
+  ctx.fillStyle = "#8a8a7a"; ctx.beginPath(); ctx.moveTo(398, 330); ctx.lineTo(442, 330); ctx.lineTo(436, 306); ctx.lineTo(404, 306); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#5a5a4a"; ctx.fillRect(404, 300, 32, 6);
+  if (S.boiled || S.boiling) drawSteam(420, 300, t, S.boiling ? 1.5 : 1.1);
+  /* the poured cup sits on the counter: a stream while pouring, then a full cup */
+  const nowP = performance.now();
+  if (nowP - S.pourAt < 700) {
+    const p = (nowP - S.pourAt) / 700;
+    ctx.strokeStyle = "#2a1608"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(442, 314); ctx.quadraticCurveTo(468, 320, 478, 342); ctx.stroke();
+    ctx.fillStyle = "#e8ddc4"; ctx.fillRect(470, 344, 18, 16);
+    ctx.fillStyle = "#2a1608"; ctx.fillRect(470, 344 + 12 * (1 - p), 18, 12 * p);
+    ctx.fillStyle = "#d9a521";
+    ctx.beginPath(); ctx.arc(476, 362, 1.5, 0, 7); ctx.arc(482, 360, 1.5, 0, 7); ctx.fill();
+  } else if (S.coffeeInCup) {
+    ctx.fillStyle = "#e8ddc4"; ctx.fillRect(470, 344, 18, 16);
+    ctx.fillStyle = "#2a1608"; ctx.fillRect(470, 344, 18, 5);
+    drawSteam(479, 340, t, 0.6);
+  }
+  /* coffee tin, sugar jar */
+  ctx.fillStyle = "#b3402a"; ctx.fillRect(500, 322, 56, 52);
+  ctx.fillStyle = "#e8ddc4"; ctx.fillRect(500, 322, 56, 14);
+  ctx.fillStyle = "#14100b"; ctx.font = "bold 11px monospace"; ctx.fillText("KOPI", 512, 356);
+  ctx.fillStyle = "#e8ddc4"; ctx.fillRect(566, 326, 52, 48);
+  ctx.fillStyle = "#d9a521"; ctx.beginPath(); ctx.moveTo(592, 334); ctx.lineTo(602, 352); ctx.lineTo(582, 352); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#14100b"; ctx.font = "bold 10px monospace"; ctx.fillText("GULA", 576, 366);
+  /* drawer front */
+  ctx.fillStyle = "#4a2c15"; ctx.fillRect(404, 452, 128, 72);
+  ctx.fillStyle = "#6b4423"; ctx.fillRect(412, 460, 112, 56);
+  ctx.fillStyle = "#d9a521"; ctx.beginPath(); ctx.arc(468, 488, 6, 0, 7); ctx.fill();
+  if (S.drawerOpen) { ctx.fillStyle = "#1d1210"; ctx.fillRect(412, 460, 112, 56);
+    ctx.fillStyle = "#e8ddc4"; ctx.fillRect(430, 478, 34, 22);
+    ctx.fillStyle = "#b3402a"; ctx.fillRect(476, 478, 30, 22); }
+  /* pools of warm light on the counter and floor, one per lit lamp, flickering softly */
+  if (S.lamps >= 1) { glow(305, 385, 140, "#d9a521", 0.10 + 0.012 * Math.sin(t / 240)); glow(305, 505, 60, "#d9a521", 0.05); }
+  if (S.lamps >= 2) { glow(700, 405, 140, "#d9a521", 0.10 + 0.012 * Math.sin(t / 240 + 2)); glow(700, 505, 60, "#d9a521", 0.05); }
+  if (S.lamps >= 3) { glow(880, 405, 140, "#d9a521", 0.10 + 0.012 * Math.sin(t / 240 + 4)); glow(880, 505, 60, "#d9a521", 0.05); }
+  /* warm wash that blooms out when a lamp is first lit */
+  if (nowP - S.lampFlashAt < 900) {
+    const age = nowP - S.lampFlashAt;
+    glow(305, 86, 70 + age * 0.55, "#f5c542", (1 - age / 900) * 0.28);
+  }
+  /* dust motes drifting in the lamplight */
+  dustSeed.forEach(function (p) {
+    const yy = (p.y * 540 + (t / 1000) * 6 * p.sp) % 540;
+    const xx = p.x * 960 + Math.sin(t / 900 + p.ph) * 8;
+    ctx.fillStyle = "rgba(232,221,196," + (0.10 + 0.08 * Math.sin(t / 500 + p.ph)) + ")";
+    ctx.beginPath(); ctx.arc(xx, yy, p.r, 0, 7); ctx.fill();
+  });
+  /* speech bubble for the waiting customer */
+  if (S.started && !S.won && !S.lost) {
+    let who = null, line = "";
+    if (S.senoHere) { who = 694; line = "Kopi pahit. No sugar, like before."; }
+    else if (S.jaliHere) { who = 826; line = "Kopi manis, Mas. Sweet, please."; }
+    else if (S.ratnaHere) { who = 694; line = "Kopi tubruk. Yang pahitnya jujur."; }
+    if (who) {
+      ctx.font = "14px Georgia";
+      const words = line.split(" ");
+      const lines = [""]; let li = 0;
+      words.forEach(function (w) {
+        const test = lines[li] ? lines[li] + " " + w : w;
+        if (ctx.measureText(test).width > 196 && lines[li]) { li++; lines[li] = w; }
+        else lines[li] = test;
+      });
+      const bh = 16 + lines.length * 20;
+      ctx.fillStyle = "#e8ddc4"; rr(who - 105, 196, 216, bh, 8); ctx.fill();
+      ctx.fillStyle = "#14100b";
+      lines.forEach(function (ln, i) { ctx.fillText(ln, who - 96, 216 + i * 20); });
+    }
+  }
+  /* hotspot rings, only while playing */
+  if (S.started && !S.won && !S.lost) {
+    HOTSPOTS.forEach(function (h) {
+      if (h.id === "ratna" && !S.ratnaHere) return;
+      if (h.id === "jali" && !S.jaliHere) return;
+      if (h.id === "seno" && !S.senoHere) return;
+      drawHotspotRing(h, t);
+    });
+  }
+  /* vignette when a lamp is out, lighter now so the scene reads in a thumbnail */
+  if (S.lamps < 3) { ctx.fillStyle = "rgba(20,16,11," + (0.16 - S.lamps * 0.045) + ")"; ctx.fillRect(0, 0, 960, 540); }
+  /* foreground: the counter lip along the bottom, and dried herbs hanging top right */
+  ctx.fillStyle = "#2a1608"; ctx.fillRect(0, 524, 960, 16);
+  ctx.fillStyle = "#8a5a33"; ctx.fillRect(0, 524, 960, 2);
+  const swayH = Math.sin(t / 1200) * 2;
+  ctx.strokeStyle = "#6b4423"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(946, 0); ctx.lineTo(946 + swayH, 34); ctx.stroke();
+  ctx.fillStyle = "#5a6b3f";
+  ctx.beginPath(); ctx.ellipse(942 + swayH, 46, 5, 10, 0.3, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(950 + swayH, 52, 5, 10, -0.3, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(946 + swayH, 62, 5, 9, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#b3402a";
+  ctx.beginPath(); ctx.ellipse(940 + swayH, 70, 3, 6, 0.2, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(951 + swayH, 72, 3, 6, -0.2, 0, 7); ctx.fill();
+}
+
+function visibleHotspotAt(x, y) {
+  for (let i = HOTSPOTS.length - 1; i >= 0; i--) {
+    const h = HOTSPOTS[i];
+    if (h.id === "ratna" && !S.ratnaHere) continue;
+    if (h.id === "jali" && !S.jaliHere) continue;
+    if (h.id === "seno" && !S.senoHere) continue;
+    if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h;
+  }
+  return null;
+}
+canvas.addEventListener("mousemove", function (e) {
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) * (960 / r.width);
+  const y = (e.clientY - r.top) * (540 / r.height);
+  const h = visibleHotspotAt(x, y);
+  S.hover = h ? h.id : null;
+  canvas.style.cursor = h ? "pointer" : "default";
+  if (h) logHint(h.name + ". " + h.label);
+});
+canvas.addEventListener("click", function (e) {
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) * (960 / r.width);
+  const y = (e.clientY - r.top) * (540 / r.height);
+  const h = visibleHotspotAt(x, y);
+  if (h) handleHotspot(h.id);
+});
+
+/* ---- wiring, clock, render loop ---- */
+function startGame() {
+  S.started = true;
+  document.getElementById("startOverlay").classList.add("hidden");
+  say("DARMAN", "Pasar sudah sepi. Tiga lampu, tiga pelanggan, satu cangkir terakhir.");
+  logHint("Pick up the matchbox, then click the hanging lamp.");
+}
+function restartGame() {
+  S = freshState(); renderTray();
+  document.getElementById("endOverlay").classList.add("hidden");
+  document.getElementById("pauseOverlay").classList.add("hidden");
+  document.getElementById("startOverlay").classList.remove("hidden");
+  document.getElementById("boil").classList.add("hidden");
+  document.getElementById("boilfill").style.width = "0%";
+  document.getElementById("hudTime").style.color = "";
+  say("DARMAN", "Pasar sudah sepi. Tiga lampu, tiga pelanggan, satu cangkir terakhir.");
+  logHint("Move the mouse over the warung. Click the things that glow.");
+  document.title = "WARUNG SENJA - a point and click game";
+}
+document.getElementById("startBtn").onclick = startGame;
+document.getElementById("againBtn").onclick = restartGame;
+document.getElementById("restartBtn").onclick = restartGame;
+document.getElementById("pauseBtn").onclick = function () {
+  if (!S.started || S.won || S.lost) return;
+  S.paused = !S.paused;
+  document.getElementById("pauseOverlay").classList.toggle("hidden", !S.paused);
+};
+document.getElementById("resumeBtn").onclick = function () {
+  S.paused = false; document.getElementById("pauseOverlay").classList.add("hidden");
+};
+document.getElementById("hintBtn").onclick = whatNow;
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape" || e.key === "p" || e.key === "P") {
+    if (S.started && !S.won && !S.lost) { S.paused = !S.paused;
+      document.getElementById("pauseOverlay").classList.toggle("hidden", !S.paused); }
+  } else if ((e.key === "r" || e.key === "R") && S.started) restartGame();
+  else if (e.key >= "1" && e.key <= "7") {
+    const id = S.tray[parseInt(e.key, 10) - 1];
+    if (id) { S.selected = (S.selected === id ? null : id); renderTray(); }
+  }
+});
+setInterval(function () {
+  if (!S.started || S.paused || S.won || S.lost) return;
+  S.timeLeft -= 1;
+  if (S.timeLeft <= 0) { S.timeLeft = 0; loseGame(); }
+  document.getElementById("hudTime").textContent = fmtTime(S.timeLeft);
+}, 1000);
+function loop(t) {
+  drawScene(t || 0);
+  document.getElementById("hudLamps").textContent = S.lamps + "/3";
+  document.getElementById("hudServed").textContent = S.served + "/3";
+  const ht = document.getElementById("hudTime");
+  ht.textContent = fmtTime(S.timeLeft);
+  ht.style.color = (S.started && !S.won && !S.lost && S.timeLeft <= 60) ? "#b3402a" : "";
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ---- scripted states for screenshots, and autotest ---- */
+function applyShot(name) {
+  S = freshState(); S.started = true;
+  document.getElementById("startOverlay").classList.add("hidden");
+  if (name === "mid") {
+    S.step = 4; S.lamps = 2; S.served = 1; S.ratnaServed = true; S.ratnaHere = false; S.jaliHere = true;
+    S.sugarTaken = true; S.tray = ["kettle", "matches", "sugar", "cupManis"]; S.selected = "cupManis";
+    say("DARMAN", "Two lamps lit. Brew Pak Jali a kopi manis, then serve it while it is hot.");
+  } else if (name === "dialogue") {
+    S.step = 3; S.lamps = 1; S.boiled = false; S.coffeeInCup = true; S.tray = ["kettle", "matches", "cupKopi"]; S.selected = "cupKopi";
+    say("BU RATNA", "Pahitnya jujur. Before I go: the drawer key fell under the jasmine pot, years ago. I saw it.");
+  } else if (name === "win") {
+    S.step = 7; S.lamps = 3; S.served = 3; S.senoServed = true; S.senoHere = true; S.ratnaHere = false;
+    S.drawerOpen = true; S.letterRead = true; S.keyFound = true;
+    S.tray = ["kettle", "matches", "key", "letter"]; S.timeLeft = 214;
+    winGame();
+    say("PAK SENO", "Twenty years, and the coffee tastes the same. Darman. I came back to return the key.");
+  }
+  renderTray();
+}
+if (params.get("shot")) applyShot(params.get("shot"));
+if (params.get("autotest") === "1") {
+  setTimeout(function () {
+    try {
+      startGame();
+      S.timeLeft = 600;
+      S.selected = "matches"; handleHotspot("lamp");
+      if (S.lamps !== 1) throw new Error("lamp not lit");
+      S.selected = "kettle"; handleHotspot("stove"); finishBoilNow();
+      if (!S.boiled) throw new Error("water not boiled");
+      handleHotspot("coffee");
+      if (!trayHas("cupKopi")) throw new Error("no kopi cup");
+      handleHotspot("ratna");
+      if (!S.ratnaServed || S.lamps !== 2) throw new Error("ratna not served");
+      handleHotspot("sugar");
+      S.selected = "kettle"; handleHotspot("stove"); finishBoilNow(); handleHotspot("coffee");
+      if (!trayHas("cupManis")) throw new Error("no kopi manis");
+      handleHotspot("jali");
+      if (!S.jaliServed) throw new Error("jali not served");
+      handleHotspot("pot");
+      if (!S.keyFound) throw new Error("key not found");
+      S.selected = "key"; handleHotspot("drawer");
+      if (!S.drawerOpen) throw new Error("drawer not open");
+      handleHotspot("drawer");
+      if (!S.letterRead || !S.senoHere) throw new Error("letter not read");
+      S.selected = "kettle"; handleHotspot("stove"); finishBoilNow(); handleHotspot("coffee");
+      if (!trayHas("cupPahit")) throw new Error("no kopi pahit");
+      handleHotspot("seno");
+      if (!S.won) throw new Error("no win");
+      document.title = "AUTOTEST OK";
+    } catch (err) { document.title = "AUTOTEST FAIL: " + err.message; }
+  }, 300);
+}
+window.__warung = { state: function () { return S; }, clickHotspot: handleHotspot, select: function (id) { S.selected = id; renderTray(); } };
+</script>
+</body>
+</html>
